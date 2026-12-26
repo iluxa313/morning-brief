@@ -1,6 +1,8 @@
 import io
 import json
 import os
+import shutil
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -140,3 +142,44 @@ class Delivery(unittest.TestCase):
         api.side_effect = [{"username":"sample"}, [message("private","match",1),
                            message("private","wrong",2), message("group","match",3)]]
         self.assertEqual(delivery.pair("test"), 1)
+
+
+class Dashboard(unittest.TestCase):
+    def test_self_contained_report(self):
+        day, items = sample()
+        source = advice.advise(items, "example", "")
+        text = a.digest(day, items, 4)
+        page = render(day, items, 4, source, text, "продажи</script>.csv")
+        self.assertNotIn("<script src=", page)
+        self.assertNotIn("продажи</script>", page)
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", page)
+        data = json.loads(page.split('type="application/json">')[1].split("</script>")[0])
+        self.assertEqual(data["text"], text)
+        self.assertEqual(sum(x["revenues"][-1] for x in data["items"]), 91600)
+        self.assertEqual(sum(x["spends"][-1] for x in data["items"]), 12390)
+
+    @unittest.skipUnless(shutil.which("node"), "Для сравнения с браузерными расчётами нужен Node.js")
+    def test_browser_import_matches_python(self):
+        day, items = sample()
+        source = advice.advise(items, "rules", "")
+        text = a.digest(day, items, 4)
+        page = render(day, items, 4, source, text)
+        initial = json.loads(page.split('type="application/json">')[1].split("</script>")[0])
+        ui = advice.ROOT / "ui"
+        script = (ui / "import.js").read_text(encoding="utf-8")
+        helpers = (ui / "dashboard.js").read_text(encoding="utf-8").split("const initial =")[0]
+        check = """
+const {initial, csv} = JSON.parse(require('fs').readFileSync(0,'utf8'));
+const assert = require('node:assert/strict');
+const parsed = parseCSV(csv, 'shop.csv');
+for (const key of ['sku','flags','gap','urgent','ratio','cover','fall']) {
+  assert.deepEqual(parsed.items.map(x=>x[key]), initial.items.map(x=>x[key]));
+}
+assert.equal(parsed.text.replaceAll('\\u00a0',' '), initial.text);
+assert.throws(()=>parseCSV(csv+csv.split('\\n')[1]));
+assert.throws(()=>parseCSV(csv.replace('MUG-12','missing')));
+assert.deepEqual(splitCSV('a,"b,c","d""e"'),[['a','b,c','d"e']]);
+"""
+        csv = (advice.ROOT / "shop.csv").read_text(encoding="utf-8")
+        subprocess.run(["node", "-e", script + helpers + check],
+                       input=json.dumps(dict(initial=initial, csv=csv)).encode(), check=True)

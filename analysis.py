@@ -70,6 +70,7 @@ def analyze(sku, rows, lead):
 
     urgent = stock == 0 or gap > 0 or "unmatched" in flags
     return dict(sku=sku, **last, sales=sales, base=base, cover=cover, gap=gap,
+                revenues=[r["revenue"] for r in rows], spends=[r["ads"] for r in rows],
                 ratio=ratio, fall=fall, flags=flags, urgent=urgent)
 
 

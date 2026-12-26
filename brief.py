@@ -30,7 +30,7 @@ def main():
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     report = out / "report.html"
-    report.write_text(render(day, items, args.lead, source, text), encoding="utf-8")
+    report.write_text(render(day, items, args.lead, source, text, args.csv.name), encoding="utf-8")
     (out / "telegram.txt").write_text(text + "\n", encoding="utf-8")
     print(text)
     print(f"\n{source} · {(perf_counter()-start)*1000:.1f} мс · out/report.html")
